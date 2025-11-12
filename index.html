@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Family MEGA Movies — Search</title>
+<style>
+  :root{
+    --red:#dc1f2b;--darkred:#b41620;--bg:#0b0b0b;--muted:#d0d0d0;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Inter,system-ui,Arial;background:var(--bg);color:var(--muted);-webkit-font-smoothing:antialiased}
+  header{background:linear-gradient(90deg,var(--darkred),var(--red));color:#fff;text-align:center;padding:14px;font-weight:700}
+  main{max-width:960px;margin:20px auto;padding:18px}
+  .toolbar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;align-items:center}
+  .card{background:linear-gradient(180deg,rgba(255,255,255,0.02),rgba(0,0,0,0.22));border:1px solid rgba(255,255,255,0.05);border-radius:10px;padding:12px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+  .add-box{display:grid;gap:8px;background:rgba(255,255,255,0.02);padding:12px;border-radius:10px;border:1px solid rgba(220,31,43,0.14)}
+  input[type="text"], textarea {width:100%;padding:9px;border-radius:8px;background:#0f0f0f;border:1px solid rgba(255,255,255,0.06);color:var(--muted)}
+  .row{display:flex;gap:8px}
+  .col{flex:1}
+  .btn{padding:9px 12px;border-radius:8px;border:0;cursor:pointer;font-weight:700}
+  .btn-primary{background:linear-gradient(90deg,var(--red),var(--darkred));color:#fff}
+  .btn-ghost{background:transparent;border:1px solid rgba(255,255,255,0.04);color:var(--muted)}
+  .poster-thumb{width:100%;height:200px;object-fit:cover;border-radius:8px;background:#060606;display:flex;align-items:center;justify-content:center;color:#ffb4b4}
+  .poster-thumb img{width:100%;height:100%;object-fit:cover;border-radius:8px;display:block}
+  .meta{display:flex;align-items:center;gap:8px;margin-top:10px}
+  .play{flex:1;text-align:center;text-decoration:none;background:linear-gradient(90deg,var(--red),var(--darkred));color:white;padding:8px;border-radius:8px;font-weight:800}
+  .small{padding:6px 8px;font-size:13px;border-radius:7px}
+  footer{text-align:center;color:#8a8a8a;padding:20px;margin-top:12px;font-size:13px}
+  .hint{font-size:13px;color:#9ca3af}
+  .editor-preview{width:120px;height:80px;object-fit:cover;border-radius:6px;border:1px solid rgba(255,255,255,0.04)}
+  @media (max-width:640px){ .row{flex-direction:column} .poster-thumb{height:220px} .editor-preview{width:100%;height:140px} }
+</style>
+</head>
+<body>
+  <header>🎬 Family Movies</header>
+
+  <main>
+    <div class="toolbar">
+      <button id="newBtn" class="btn btn-primary">➕ Add Movie</button>
+
+      <!-- Search box -->
+      <div style="flex:1;min-width:200px;">
+        <input id="searchBox" type="text" placeholder="Search movies by title or description..." />
+      </div>
+
+      <div style="margin-left:auto" class="hint">Search filters instantly as you type</div>
+    </div>
+
+    <!-- Add/Edit Panel -->
+    <div id="editor" class="add-box card" style="display:none">
+      <h3 id="editorTitle" style="margin:0;color:white">Add movie</h3>
+      <div class="row">
+        <div class="col"><input id="title" type="text" placeholder="Title (required)" /></div>
+        <div class="col"><input id="megaLink" type="text" placeholder="MEGA link or ID (required)" /></div>
+      </div>
+
+      <div class="row" style="align-items:center">
+        <div style="flex:1"><input id="posterUrl" type="text" placeholder="Poster image URL (optional)" /></div>
+        <div style="width:160px;display:flex;gap:8px;align-items:center">
+          <input id="posterFile" type="file" accept="image/*" />
+          <img id="previewImg" class="editor-preview" alt="preview" style="display:none" />
+        </div>
+      </div>
+
+      <textarea id="desc" rows="3" placeholder="Short description (optional)"></textarea>
+
+      <div style="display:flex;gap:8px;align-items:center">
+        <button id="saveBtn" class="btn btn-primary">Save</button>
+        <button id="cancelBtn" class="btn btn-ghost">Cancel</button>
+        <div style="margin-left:auto;color:#9ca3af;font-size:13px" id="editorMsg"></div>
+      </div>
+    </div>
+
+    <!-- Movie List -->
+    <section style="margin-top:16px">
+      <div id="grid" class="grid"></div>
+    </section>
+
+    <footer>Host anywhere — all data & posters are stored locally in your browser ❤️</footer>
+  </main>
+
+<script>
+(function(){
+  // settings
+  const MAX_WIDTH=800, MAX_HEIGHT=800, QUALITY=0.85;
+  const DPR=Math.max(1,Math.round(window.devicePixelRatio||1));
+  const STORAGE_KEY='familyMegaMovies_search_v1';
+
+  // state
+  let movies = loadMovies();
+  let editIndex = -1;
+  let searchTerm = '';
+
+  // DOM
+  const grid = document.getElementById('grid');
+  const newBtn = document.getElementById('newBtn');
+  const editor = document.getElementById('editor');
+  const titleInput = document.getElementById('title');
+  const megaInput = document.getElementById('megaLink');
+  const posterUrlInput = document.getElementById('posterUrl');
+  const posterFileInput = document.getElementById('posterFile');
+  const descInput = document.getElementById('desc');
+  const saveBtn = document.getElementById('saveBtn');
+  const cancelBtn = document.getElementById('cancelBtn');
+  const editorMsg = document.getElementById('editorMsg');
+  const previewImg = document.getElementById('previewImg');
+  const searchBox = document.getElementById('searchBox');
+
+  // events
+  newBtn.onclick = ()=>openEditor();
+  cancelBtn.onclick = ()=>closeEditor();
+  saveBtn.onclick = ()=>saveMovie();
+  posterFileInput.onchange = e=>handlePosterFile(e);
+  searchBox.addEventListener('input', onSearch);
+
+  render();
+
+  // helpers
+  function persist(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(movies)); }
+  function loadMovies(){ try{ return JSON.parse(localStorage.getItem(STORAGE_KEY)||'[]'); }catch(e){ return []; } }
+  function genId(){ return 'm_'+Date.now()+'_'+Math.floor(Math.random()*9999); }
+
+  function openEditor(i){
+    editIndex = (typeof i === 'number') ? i : -1;
+    editor.style.display = 'block';
+    editorMsg.textContent = '';
+    previewImg.src = ''; previewImg.style.display = 'none';
+    if(editIndex === -1){
+      titleInput.value=''; megaInput.value=''; posterUrlInput.value=''; posterFileInput.value=''; descInput.value='';
+    } else {
+      const m = movies[editIndex];
+      titleInput.value = m.title || '';
+      megaInput.value = m.link || '';
+      posterUrlInput.value = (m.poster && m.poster.startsWith('data:')) ? '' : (m.poster || '');
+      descInput.value = m.desc || '';
+      if(m.poster){ previewImg.src = m.poster; previewImg.style.display='block'; }
+    }
+    window.scrollTo({top:0,behavior:'smooth'});
+  }
+
+  function closeEditor(){ editor.style.display = 'none'; editIndex = -1; }
+
+  async function handlePosterFile(e){
+    const f = e.target.files[0];
+    if(!f){ posterUrlInput.value=''; previewImg.style.display='none'; return; }
+    editorMsg.textContent = 'Resizing poster...';
+    try{
+      const dataUrl = await resizeImage(f, MAX_WIDTH, MAX_HEIGHT, QUALITY);
+      posterUrlInput.value = dataUrl;
+      previewImg.src = dataUrl;
+      previewImg.style.display = 'block';
+      editorMsg.textContent = 'Poster ready';
+    }catch(err){
+      console.error(err);
+      editorMsg.textContent = 'Error processing image';
+    }
+  }
+
+  async function resizeImage(file, maxW, maxH, quality){
+    const img = new Image();
+    img.src = await readAsDataURL(file);
+    await waitForLoad(img);
+
+    const targetW = Math.min(img.width, Math.round(maxW * DPR));
+    const targetH = Math.min(img.height, Math.round(maxH * DPR));
+    let w = img.width, h = img.height;
+    const aspect = w/h;
+    if(w > targetW){ w = targetW; h = Math.round(w / aspect); }
+    if(h > targetH){ h = targetH; w = Math.round(h * aspect); }
+
+    const canvas = document.createElement('canvas');
+    canvas.width = w; canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0, w, h);
+
+    const webpSupported = canvas.toDataURL('image/webp').indexOf('data:image/webp') === 0;
+    const mime = webpSupported ? 'image/webp' : 'image/jpeg';
+    return canvas.toDataURL(mime, quality);
+  }
+
+  function readAsDataURL(file){ return new Promise((res, rej)=>{ const r=new FileReader(); r.onload=()=>res(r.result); r.onerror=()=>rej(); r.readAsDataURL(file); }); }
+  function waitForLoad(img){ return new Promise((res, rej)=>{ if(img.complete && img.naturalWidth) return res(); img.onload=res; img.onerror=rej; }); }
+
+  function saveMovie(){
+    const title = titleInput.value.trim();
+    const link = megaInput.value.trim();
+    const poster = posterUrlInput.value.trim();
+    const desc = descInput.value.trim();
+    if(!title || !link){ alert('Please enter title and MEGA link'); return; }
+    const item = {
+      id: editIndex === -1 ? genId() : movies[editIndex].id,
+      title, link, poster, desc
+    };
+    if(editIndex === -1) movies.unshift(item); else movies[editIndex] = item;
+    persist(); closeEditor(); render();
+  }
+
+  function onSearch(e){
+    searchTerm = (e.target.value || '').trim().toLowerCase();
+    render();
+  }
+
+  function render(){
+    grid.innerHTML = '';
+    const filtered = movies.filter(m => {
+      if(!searchTerm) return true;
+      const hay = (m.title + ' ' + (m.desc || '')).toLowerCase();
+      return hay.includes(searchTerm);
+    });
+    if(filtered.length === 0){
+      grid.innerHTML = '<div class="card">No movies found.</div>';
+      return;
+    }
+    filtered.forEach((m, i) => {
+      const card = document.createElement('div'); card.className = 'card';
+      if(m.poster){
+        const wrap = document.createElement('div'); wrap.className = 'poster-thumb';
+        const img = document.createElement('img'); img.src = m.poster; img.alt = m.title;
+        wrap.appendChild(img); card.appendChild(wrap);
+      } else {
+        const noImg = document.createElement('div'); noImg.className = 'poster-thumb'; noImg.textContent = 'No poster'; card.appendChild(noImg);
+      }
+      const h = document.createElement('h3'); h.textContent = m.title; card.appendChild(h);
+      if(m.desc){ const d = document.createElement('div'); d.style.color='#cfcfcf'; d.textContent = m.desc; card.appendChild(d); }
+      const meta = document.createElement('div'); meta.className = 'meta';
+      const play = document.createElement('a'); play.className = 'play'; play.textContent = '▶ Play on MEGA'; play.href = m.link; play.target = '_blank'; play.rel='noopener noreferrer';
+      const editB = document.createElement('button'); editB.className='btn btn-ghost small'; editB.textContent='✏️ Edit'; editB.onclick = ()=>openEditor(movies.indexOf(m));
+      const delB = document.createElement('button'); delB.className='btn btn-ghost small'; delB.textContent='🗑 Delete'; delB.onclick = ()=>{ if(confirm('Delete this movie?')){ movies.splice(movies.indexOf(m),1); persist(); render(); } };
+      meta.appendChild(play); meta.appendChild(editB); meta.appendChild(delB);
+      card.appendChild(meta);
+      grid.appendChild(card);
+    });
+  }
+
+})();
+</script>
+</body>
+</html>
